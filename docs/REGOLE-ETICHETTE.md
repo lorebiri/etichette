@@ -329,3 +329,7 @@ Nota tecnica: i testi UE sono stati letti tramite il servizio dati dell'Ufficio 
 ## Avvertenza
 
 Questo documento e l'app sono **strumenti di aiuto**. Riassumono la normativa in modo semplificato e **non garantiscono la conformità legale** delle etichette. Fanno fede solo i testi pubblicati nella Gazzetta ufficiale dell'Unione europea e nella Gazzetta Ufficiale della Repubblica italiana. La classificazione delle sostanze va presa dalla scheda di dati di sicurezza del fornitore. Per i contenitori di lavoro le scelte vanno concordate con il datore di lavoro e con il Servizio di prevenzione e protezione (RSPP) della propria struttura. Le norme cambiano spesso (vedi l'Omnibus in corso di adozione): ricontrollare le date prima di usare questo documento.
+
+## Etichette per rifiuti (codice CER)
+
+Con l'opzione «rifiuto» l'etichetta segue lo schema dell'allegato 3 delle Linee guida CNR per la gestione dei rifiuti (GERITS, parte seconda, rev. 0 giugno 2022): istituto, «Rifiuti speciali», codice CER, descrizione, produttore/detentore (laboratorio), stato fisico, frasi HP, peso/quantità, volume, data di chiusura, dati ADR. Sui rifiuti pericolosi (codice con asterisco) compare la «R» nera su fondo giallo (proporzioni 15×15 cm, lettera 10×8 cm). I codici proposti vengono dalla tabella 5 delle stesse linee guida; il suggerimento delle HP parte dalle frasi H e non applica le soglie di concentrazione (Reg. UE 2017/997). La classificazione resta responsabilità del produttore.

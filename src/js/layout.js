@@ -427,6 +427,7 @@ function impaginaConRiduzione(d, box, o, livelloIniziale){
    ============================================================ */
 let _idEtichetta = 0;
 function generaEtichetta(dati, opz){
+  if(dati.rifiuto) return generaEtichettaRifiuto(dati, Object.assign({ fontMax: 3.2, bordo: true }, opz));
   const o = Object.assign({ fontMax: 3.2, fontMin: 1.4, pittoLato: 0, contenuto: "auto", bordo: true, layout: "auto" }, opz);
   const W = o.w, H = o.h;
   const pad = Math.max(0.8, Math.min(3, Math.min(W, H) * 0.05));

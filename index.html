@@ -319,6 +319,33 @@ table.dimtab tr.evid{background:#eaf6ef; font-weight:600;}
           <div><label class="fld" for="inConc">Concentrazione / purezza</label><input type="text" id="inConc" placeholder="es. ≥ 99,5 % — oppure 37 % in acqua"></div>
         </div>
 
+        <label class="check"><input type="checkbox" id="ckRifiuto"> ♻️ È l'etichetta di un <b>rifiuto</b> (codice CER, secondo le linee guida CNR)</label>
+        <div class="riquadro" id="boxRifiuto" hidden>
+          <p class="nota">Schema dell'allegato 3 delle linee guida CNR per la gestione dei rifiuti. La classificazione è responsabilità del produttore: il codice proposto va sempre verificato.</p>
+          <div class="griglia3">
+            <div><label class="fld" for="selCER">Codice CER</label><select id="selCER"><option value="">— scegli —</option><option value="altro">Altro (inserisco a mano)</option></select></div>
+            <div id="boxCERmanuale" hidden><label class="fld" for="inCER">Codice a 6 cifre (con * se pericoloso)</label><input type="text" id="inCER" placeholder="es. 16 05 06*"></div>
+            <div><label class="fld">&nbsp;</label><button type="button" class="btn" id="btnProponiCER">💡 Proponi il codice dalla sostanza</button></div>
+          </div>
+          <p class="nota" id="notaCER" aria-live="polite"></p>
+          <div class="griglia3">
+            <div><label class="fld" for="inDescr">Descrizione del rifiuto</label><input type="text" id="inDescr" placeholder="se vuota usa il nome della sostanza"></div>
+            <div><label class="fld" for="selStato">Stato fisico</label><select id="selStato"><option value="">—</option><option>Liquido</option><option>Solido</option><option>Liquido e solido</option></select></div>
+            <div><label class="fld" for="inIstituto">Istituto</label><input type="text" id="inIstituto" placeholder="es. CNR-ICCOM, Pisa"></div>
+            <div><label class="fld" for="inPeso">Peso / quantità (kg/L)</label><input type="text" id="inPeso" placeholder="anche stimato; vuoto = da compilare a mano"></div>
+            <div><label class="fld" for="inChiusura">Data di chiusura</label><input type="date" id="inChiusura"></div>
+            <div><label class="fld" for="selAdr">Soggetto ad ADR</label><select id="selAdr"><option value="no">No</option><option value="si">Sì</option></select></div>
+            <div><label class="fld" for="inUN">Codice UN</label><input type="text" id="inUN" placeholder="es. 1993"></div>
+            <div><label class="fld" for="inClasse">Classe ADR</label><input type="text" id="inClasse" placeholder="es. 3"></div>
+            <div><label class="fld" for="inImb">Gruppo di imballaggio</label><input type="text" id="inImb" placeholder="es. II"></div>
+          </div>
+          <b class="fld">Caratteristiche di pericolo (HP)</b>
+          <div id="hpLista" class="chips"></div>
+          <button type="button" class="btn" id="btnSuggerisciHP">Suggerisci HP dalle frasi H</button>
+          <label class="check"><input type="checkbox" id="ckHP" checked> Stampa le frasi HP sull'etichetta</label>
+          <p class="nota">Il suggerimento parte dalle frasi H del passo 2 e non applica le soglie di concentrazione (Reg. UE 2017/997): controllalo.</p>
+        </div>
+
         <details class="riquadro" id="boxLab" open>
           <summary>🏛️ Dati di laboratorio (facoltativi, stampati in fondo all'etichetta)</summary>
           <div class="griglia3">
@@ -1436,6 +1463,7 @@ function impaginaConRiduzione(d, box, o, livelloIniziale){
    ============================================================ */
 let _idEtichetta = 0;
 function generaEtichetta(dati, opz){
+  if(dati.rifiuto) return generaEtichettaRifiuto(dati, Object.assign({ fontMax: 3.2, bordo: true }, opz));
   const o = Object.assign({ fontMax: 3.2, fontMin: 1.4, pittoLato: 0, contenuto: "auto", bordo: true, layout: "auto" }, opz);
   const W = o.w, H = o.h;
   const pad = Math.max(0.8, Math.min(3, Math.min(W, H) * 0.05));
@@ -1657,6 +1685,128 @@ function htmlTabellaCLP(litri){
       (i === 0 ? "1,2 mm (≤ 0,5 l) · 1,4 mm" : fmt(xHeightMin2028(c.max === Infinity ? 1000 : c.max)) + " mm") + "</td></tr>").join("");
 }
 
+/* ===== src/js/rifiuti.js ===== */
+/* ============================================================
+   ETICHETTE RIFIUTI (CER) — secondo le Linee guida CNR per la gestione dei rifiuti
+   (GERITS, Parte seconda, rev. 0 giugno 2022: tab. 5, par. 8.0 "Etichettatura", allegato 3)
+   ============================================================ */
+const CER_CNR = [
+  { c: "06 01 06*", d: "Altri acidi (soluzioni diluite di acidi)" },
+  { c: "06 02 05*", d: "Altre basi (soluzioni diluite di basi)" },
+  { c: "07 07 03*", d: "Solventi organici alogenati, soluzioni di lavaggio ed acque madri" },
+  { c: "07 07 04*", d: "Altri solventi organici, soluzioni di lavaggio ed acque madri (non alogenati)" },
+  { c: "16 05 06*", d: "Sostanze chimiche di laboratorio contenenti o costituite da sostanze pericolose, comprese le miscele" },
+  { c: "16 05 07*", d: "Sostanze chimiche inorganiche di scarto contenenti o costituite da sostanze pericolose" },
+  { c: "16 05 08*", d: "Sostanze chimiche organiche di scarto contenenti o costituite da sostanze pericolose" },
+  { c: "18 01 06*", d: "Sostanze chimiche pericolose o contenenti sostanze pericolose (reattivi scaduti in confezione originale)" },
+  { c: "15 01 10*", d: "Imballaggi contenenti residui di sostanze pericolose o contaminati da tali sostanze" },
+  { c: "15 02 02*", d: "Assorbenti, materiali filtranti, stracci e indumenti protettivi, contaminati da sostanze pericolose" },
+  { c: "15 02 03", d: "Assorbenti, materiali filtranti, stracci e indumenti protettivi, diversi da quelli di cui alla voce 15 02 02" },
+  { c: "18 01 03*", d: "Rifiuti che devono essere raccolti e smaltiti applicando precauzioni particolari per evitare infezioni" },
+  { c: "18 01 04", d: "Rifiuti che non devono essere raccolti e smaltiti applicando precauzioni particolari per evitare infezioni" },
+  { c: "18 02 02*", d: "Rifiuti da ricerca sugli animali che devono essere raccolti e smaltiti applicando precauzioni particolari per evitare infezioni" },
+  { c: "13 01 13*", d: "Altri oli per circuiti idraulici" },
+  { c: "13 02 05*", d: "Scarti di olio minerale per motori, ingranaggi e lubrificazione, non clorurati" },
+  { c: "13 02 06*", d: "Scarti di olio sintetico per motori, ingranaggi e lubrificazione" },
+  { c: "13 02 08*", d: "Altri oli per motori, ingranaggi e lubrificazione" }
+];
+
+const HP_NOMI = { HP1: "Esplosivo", HP2: "Comburente", HP3: "Infiammabile", HP4: "Irritante", HP5: "STOT / tossicità per aspirazione",
+  HP6: "Tossicità acuta", HP7: "Cancerogeno", HP8: "Corrosivo", HP9: "Infettivo", HP10: "Tossico per la riproduzione", HP11: "Mutageno",
+  HP12: "Libera gas a tossicità acuta", HP13: "Sensibilizzante", HP14: "Ecotossico", HP15: "Può manifestare un pericolo successivamente" };
+
+/* corrispondenza indicazioni di pericolo H → caratteristiche HP (Reg. UE 1357/2014 e 2017/997): è solo un suggerimento,
+   la valutazione vera dipende dalle soglie di concentrazione e resta del produttore del rifiuto */
+const H_HP = [
+  ["HP1", /^(H20[0-5]|H240|H241|EUH001|EUH044)$/], ["HP2", /^H27[0-2]$/],
+  ["HP3", /^(H22[0-6]|H228|H242|H25[0-2]|H26[01])$/], ["HP4", /^(H314|H315|H318|H319)$/],
+  ["HP5", /^(H304|H335|H37[0-3])$/], ["HP6", /^(H30[0-2]|H31[0-2]|H33[0-2])$/], ["HP7", /^H35[01]/],
+  ["HP8", /^H314$/], ["HP10", /^H36[01]/], ["HP11", /^H34[01]/], ["HP12", /^EUH0(29|31|32)$/],
+  ["HP13", /^(H317|H334)$/], ["HP14", /^(H400|H41[0-3]|H420)$/], ["HP15", /^(EUH019|EUH044)$/]
+];
+function hpDaH(hCodici){
+  const out = new Set();
+  hCodici.forEach(h => H_HP.forEach(([hp, re]) => { if(re.test(h)) out.add(hp); }));
+  return [...out].sort((a, b) => parseInt(a.slice(2), 10) - parseInt(b.slice(2), 10));
+}
+
+/* classe chimica approssimata di una sostanza: "alo" organico alogenato, "org", "acido", "base", "inorg", "?" */
+function classeSostanza(nome, cas){
+  const f = (FORMULE[cas] || [""])[0], n = (nome || "").toLowerCase();
+  const haC = /C(?![a-z])/.test(f);
+  const salino = /^(acido|acid|cloruro|bromuro|ioduro|fluoruro|ipoclorit|clorat|perclorat|bromat|iodat)/.test(n);   // alogeni inorganici: non sono solventi alogenati
+  if(!f && !salino && /clor|brom|iod|fluor|chlor/.test(n)) return "alo";
+  if(!f && /(sodio|potassio|ammonio|litio|calcio|magnesio|zinco|ferro|rame|argento|bario|alluminio|piombo)\b/.test(n) && !/idrossido/.test(n)) return "inorg";
+  if(f && haC) return /Cl|Br|F(?![a-z])|I(?![a-z])/.test(f) ? "alo" : /^C2H4O2$|COOH/.test(f) ? "acido" : "org";
+  if(/idrossido|hydroxide|ammoniac|ammonia/.test(n) || /OH$|^NH3$/.test(f)) return "base";
+  if(/^acido |^acid /.test(n) || (/^H\d?[A-Z]/.test(f) && !/^H2O2?$/.test(f))) return "acido";
+  return f ? "inorg" : "?";
+}
+/* propone il codice CER dalla tabella CNR (tab. 5): vale per una sostanza o per i componenti di una miscela */
+function proponiCER(sostanze){
+  sostanze = sostanze.filter(s => s.cas !== "7732-18-5" && !/^(acqua|water)\b/i.test(s.nome || ""));   // l'acqua non cambia il codice
+  if(!sostanze.length) return { cer: "", perche: "Solo acqua: non propongo un codice, verifica se è davvero un rifiuto chimico." };
+  const cl = sostanze.map(s => classeSostanza(s.nome, s.cas)).filter(Boolean);
+  const tutte = x => cl.length && cl.every(c => x.includes(c));
+  let cer = "16 05 06*", perche = "miscela o sostanza non riconosciuta con certezza: voce generica per le sostanze chimiche di laboratorio.";
+  if(cl.includes("alo")){ cer = "07 07 03*"; perche = "contiene un composto organico alogenato (solventi alogenati)."; }
+  else if(tutte(["org"])){ cer = "07 07 04*"; perche = "solvente/i organico/i non alogenato/i."; }
+  else if(tutte(["acido"])){ cer = "06 01 06*"; perche = "soluzione di acidi."; }
+  else if(tutte(["base"])){ cer = "06 02 05*"; perche = "soluzione di basi."; }
+  else if(tutte(["inorg", "acido", "base"])){ cer = "16 05 07*"; perche = "miscela di sostanze inorganiche."; }
+  else if(cl.includes("org") && cl.every(c => c !== "?")){ cer = "16 05 06*"; perche = "miscela di sostanze organiche e inorganiche."; }
+  return { cer, perche: "Proposta secondo la tab. 5 delle linee guida CNR: " + perche + " Verifica sempre la composizione reale e la scheda di sicurezza." };
+}
+
+/* ---------- disegno dell'etichetta (schema dell'allegato 3 delle linee guida CNR) ---------- */
+function generaEtichettaRifiuto(d, o){
+  const R = d.rifiuto, W = o.w, H = o.h;
+  const pad = Math.max(0.8, Math.min(3, Math.min(W, H) * 0.05));
+  const peric = /\*\s*$/.test(R.cer);
+  const vuoto = "………………";
+  const riga = (e, v, b) => par([{ t: e + ": ", b: true }, { t: v, b: !!b }], 1);
+  const paras = [];
+  if(R.istituto) paras.push(par([{ t: R.istituto, b: true }], 0.85));
+  paras.push(par([{ t: "RIFIUTI SPECIALI" + (peric ? " PERICOLOSI" : ""), b: true }], 1.1));
+  paras.push(par([{ t: "CODICE CER: ", b: true }, { t: R.cer || vuoto, b: true }], 1.45));
+  paras.push(riga("Descrizione", R.desc || vuoto, true));
+  paras.push(riga("Produttore/detentore", R.lab ? R.lab + (R.resp ? " (" + R.resp + ")" : "") : vuoto));
+  if(R.stato) paras.push(riga("Stato fisico", R.stato));
+  if(R.mostraHP && R.hp.length) paras.push(riga("Frasi HP", R.hp.join(", ")));
+  paras.push(riga("Peso/quantità", R.peso || vuoto) );
+  if(R.volume) paras.push(riga("Volume", R.volume));
+  paras.push(riga("Data di chiusura", R.data || vuoto));
+  paras.push(riga("ADR", R.adr ? "sì" + (R.un ? " · UN " + R.un : "") + (R.classe ? " · classe " + R.classe : "") + (R.imb ? " · imb. " + R.imb : "") : "no"));
+  const nP = d.picto.length, laterale = nP > 0 || peric;
+  const colW = laterale ? Math.min(W * 0.3, H * 0.45 * (nP > 3 ? 2 : 1) + 0.01, 40) : 0;
+  const testoW = W - 2 * pad - (laterale ? colW + pad : 0);
+  const fmax = Math.min(o.fontMax || 3.2, 4), fmin = 1.2;
+  let f = corpoMassimo(paras, testoW, H - 2 * pad, fmin, fmax), troncato = false;
+  if(!f){ f = fmin; troncato = true; }
+  const im = impagina(paras, testoW, f);
+  let corpo = svgRighe(im.righe, pad, pad, testoW);
+  let latoP = 0;
+  if(laterale){
+    const x0 = W - pad - colW;
+    const rLato = peric ? Math.min(colW, (H - 2 * pad) * (nP ? 0.4 : 0.8)) : 0;
+    const colsP = nP > 3 ? 2 : 1, rowsP = Math.ceil(nP / colsP);
+    const areaH = H - 2 * pad - (rLato ? rLato + pad : 0);
+    latoP = nP ? Math.min(colW / colsP, areaH / rowsP) : 0;
+    d.picto.forEach((c, i) => { corpo += svgPitto(c, x0 + (i % colsP) * latoP, pad + Math.floor(i / colsP) * latoP, latoP); });
+    if(rLato){   // «R» nera su fondo giallo (rifiuti pericolosi): lettera 10×8 cm, tratto 1,5 cm su quadrato 15×15 cm
+      const y0 = H - pad - rLato, fs = rLato * 0.667 / 0.716;
+      corpo += '<rect x="' + r2(x0) + '" y="' + r2(y0) + '" width="' + r2(rLato) + '" height="' + r2(rLato) + '" fill="#ffd400" stroke="#000" stroke-width="0.2"/>' +
+        '<text x="' + r2(x0 + rLato / 2) + '" y="' + r2(y0 + rLato * 0.835) + '" text-anchor="middle" font-weight="bold" font-size="' + r2(fs) + '" fill="#000">R</text>';
+    }
+  }
+  const info = { pannelli: [], layout: "piana", w: W, h: H, font: f, fontPt: f / PT, xHeight: f * X_HEIGHT, latoPitto: latoP,
+    livello: LIVELLI[0], troncato, pad, rifiuto: true };
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" class="etichetta-svg" width="' + r2(W) + 'mm" height="' + r2(H) + 'mm" viewBox="0 0 ' + r2(W) + " " + r2(H) +
+    '" font-family="' + FONT_ET.replace(/"/g, "'") + '"><rect width="' + r2(W) + '" height="' + r2(H) + '" fill="#fff"/><g class="et-corpo">' + corpo + "</g>" +
+    (o.bordo ? '<rect x="0.1" y="0.1" width="' + r2(W - 0.2) + '" height="' + r2(H - 0.2) + '" fill="none" stroke="#9a9a9a" stroke-width="0.2" stroke-dasharray="1 0.8" class="et-bordo"/>' : "") + "</svg>";
+  return { svg, info };
+}
+
 /* ===== src/js/fogli.js ===== */
 /* ============================================================
    FOGLI A4 DI ETICHETTE e composizione delle pagine
@@ -1852,7 +2002,7 @@ const val = id => ($(id) ? $(id).value.trim() : "");
 function esc(s){ return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
 const stato = {
-  pictoSel: new Set(), hSel: new Set(), pSel: new Set(),
+  pictoSel: new Set(), hSel: new Set(), pSel: new Set(), hpSel: new Set(),
   cid: null,          // CID PubChem dell'ultima sostanza importata
   componenti: [],     // miscela: {nome, cas, perc, avv, picto[], h[]}
   contId: "fl1000",
@@ -2385,7 +2535,45 @@ function testoQR(){
   return [val("inNome"), cas && "CAS " + cas, val("inLotto") && "Lotto " + val("inLotto"), dataIt("inData"), val("inLab")].filter(Boolean).join(" | ");
 }
 
+const normCER = s => { const d = String(s).replace(/\D/g, "").slice(0, 6); return d.replace(/(\d\d)(?=\d)/g, "$1 ") + (d.length === 6 && /\*/.test(s) ? "*" : ""); };
+function datiRifiuto(){
+  const cer = $("selCER").value === "altro" ? normCER(val("inCER")) : $("selCER").value;
+  const cap = val("inCapacita"), un = $("inUnita").value;
+  return { cer, desc: val("inDescr") || [val("inNome"), val("inConc")].filter(Boolean).join(" "), istituto: val("inIstituto"), lab: val("inLab"), resp: val("inOperatore"),
+    stato: $("selStato").value, hp: [...stato.hpSel].sort((a, b) => parseInt(a.slice(2), 10) - parseInt(b.slice(2), 10)), mostraHP: $("ckHP").checked, peso: val("inPeso"),
+    volume: cap && parseFloat(cap) > 0 ? cap.replace(".", ",") + " " + (un === "l" ? "L" : un) : "", data: dataIt("inChiusura"),
+    adr: $("selAdr").value === "si", un: val("inUN"), classe: val("inClasse"), imb: val("inImb") };
+}
 function datiEtichetta(){
+  const dd = datiBase();
+  if($("ckRifiuto").checked) dd.rifiuto = datiRifiuto();
+  return dd;
+}
+function costruisciRifiuti(){
+  $("selCER").insertAdjacentHTML("beforeend", CER_CNR.map(x => '<option value="' + x.c + '">' + x.c + " — " + esc(x.d) + "</option>").join(""));
+  $("selCER").append($("selCER").querySelector("option[value=altro]"));
+  aggiornaHP();
+}
+function aggiornaHP(){
+  $("hpLista").innerHTML = Object.keys(HP_NOMI).map(c => '<label class="check"><input type="checkbox" data-hp="' + c + '"' + (stato.hpSel.has(c) ? " checked" : "") + "> <b>" + c + "</b> " + HP_NOMI[c] + "</label>").join("");
+}
+function avviaRifiuti(){
+  costruisciRifiuti();
+  $("ckRifiuto").addEventListener("change", () => { $("boxRifiuto").hidden = !$("ckRifiuto").checked; });
+  $("selCER").addEventListener("change", () => { $("boxCERmanuale").hidden = $("selCER").value !== "altro"; });
+  $("hpLista").addEventListener("change", e => { const c = e.target.dataset.hp; if(c){ if(e.target.checked) stato.hpSel.add(c); else stato.hpSel.delete(c); } });
+  $("btnSuggerisciHP").addEventListener("click", () => { stato.hpSel = new Set(hpDaH([...stato.hSel])); aggiornaHP(); pianificaRender(); });
+  $("btnProponiCER").addEventListener("click", () => {
+    const sost = stato.componenti.length ? stato.componenti : [{ nome: val("inNome"), cas: val("inCas") }];
+    if(!sost[0].nome){ $("notaCER").textContent = "Scrivi prima il nome della sostanza (passo 1)."; return; }
+    const p = proponiCER(sost);
+    $("selCER").value = p.cer; $("boxCERmanuale").hidden = true;
+    if(!$("selStato").value) $("selStato").value = "Liquido";
+    $("notaCER").textContent = p.cer + " — " + p.perche;
+    pianificaRender();
+  });
+}
+function datiBase(){
   const testiH = $("ckTestiH").checked, testiP = $("ckTestiP").checked;
   const meta = [];
   const cap = val("inCapacita"), un = $("inUnita").value;
@@ -2486,6 +2674,12 @@ function controlliCompletezza(){
   const a = [];
   const add = (t, tipo) => a.push({ tipo: tipo || "avviso", testo: t });
   if(!val("inNome")) add("✏️ Manca il <b>nome della sostanza</b> (obbligatorio).");
+  if($("ckRifiuto").checked){
+    const rf = datiRifiuto();
+    if(!rf.cer) add("♻️ Manca il <b>codice CER</b> del rifiuto (step 1).");
+    else if(/\*$/.test(rf.cer) && !rf.hp.length) add("Rifiuto pericoloso (" + rf.cer + ") senza <b>caratteristiche HP</b>: selezionale o usa «Suggerisci HP» (step 1).", "info");
+    else if(rf.cer && !/^\d\d \d\d \d\d\*?$/.test(rf.cer)) add("Il codice CER deve avere 6 cifre (es. 16 05 06*).");
+  }
   if(stato.pictoSel.size && !$("inAvvertenza").value) add("Hai scelto pittogrammi ma nessuna <b>avvertenza</b> (Pericolo/Attenzione).");
   if(stato.pictoSel.size && !stato.hSel.size) add("Hai scelto pittogrammi ma nessuna <b>frase H</b>.");
   if(stato.hSel.size && !stato.pSel.size && contenutoScelto() === "auto") add("Nessuna <b>frase P</b>: per un'etichetta CLP completa servono i consigli di prudenza.", "info");
@@ -2629,7 +2823,8 @@ function aggiornaCoda(){
   pianificaRender();
 }
 function nuovaEtichetta(mantieniContenitore){
-  ["inNome", "inCas", "inConc", "inLotto", "inApertura", "inScadenza", "inQrTesto", "inPercComp", "cercaGlobale", "inNomeMiscela"].forEach(id => $(id).value = "");
+  ["inNome", "inCas", "inConc", "inLotto", "inApertura", "inScadenza", "inQrTesto", "inPercComp", "cercaGlobale", "inNomeMiscela", "inCER", "inDescr", "inPeso", "inChiusura", "inUN", "inClasse", "inImb"].forEach(id => $(id).value = "");
+  $("selCER").value = ""; $("selStato").value = ""; $("selAdr").value = "no"; $("notaCER").textContent = ""; $("boxCERmanuale").hidden = true; stato.hpSel = new Set(); aggiornaHP();
   $("inAvvertenza").value = "";
   $("inCopie").value = 1;
   stato.pictoSel = new Set(); stato.hSel = new Set(); stato.pSel = new Set();
@@ -2656,10 +2851,11 @@ async function conAttesa(btn, fn){
    ETICHETTE RECENTI E PREFERENZE (localStorage)
    ============================================================ */
 const CAMPI_STATO = ["inNome","inCas","inConc","inData","inOperatore","inLotto","inLab","inEnte","inApertura","inScadenza","inAvvertenza",
-  "inCapacita","inUnita","inUso","inLayout","inW","inH","inDiam","inFlag","inPitto","inFont","inCopie","inQrModo","inQrTesto"];
-const CHECK_STATO = ["ckPittoAuto","ckTestiH","ckTestiP","ckMeta","ckQuantita","ckQR","ckBordo"];
+  "inCapacita","inUnita","inUso","inLayout","inW","inH","inDiam","inFlag","inPitto","inFont","inCopie","inQrModo","inQrTesto",
+  "selCER", "inCER", "inDescr", "selStato", "inIstituto", "inPeso", "inChiusura", "selAdr", "inUN", "inClasse", "inImb"];
+const CHECK_STATO = ["ckPittoAuto","ckTestiH","ckTestiP","ckMeta","ckQuantita","ckQR","ckBordo", "ckRifiuto", "ckHP"];
 function istantanea(){
-  const v = { t: Date.now(), campi: {}, check: {}, picto: [...stato.pictoSel], h: [...stato.hSel], p: [...stato.pSel], cid: stato.cid, componenti: stato.componenti, contId: stato.contId, contenuto: contenutoScelto() };
+  const v = { t: Date.now(), campi: {}, check: {}, picto: [...stato.pictoSel], h: [...stato.hSel], p: [...stato.pSel], hp: [...stato.hpSel], cid: stato.cid, componenti: stato.componenti, contId: stato.contId, contenuto: contenutoScelto() };
   CAMPI_STATO.forEach(id => v.campi[id] = $(id).value);
   CHECK_STATO.forEach(id => v.check[id] = $(id).checked);
   return v;
@@ -2691,9 +2887,11 @@ function eliminaRecente(i){
 }
 function applicaIstantanea(r){
   CAMPI_STATO.forEach(id => { if(r.campi[id] !== undefined && $(id)) $(id).value = r.campi[id]; });
+  if(!(r.check && "ckRifiuto" in r.check)) $("ckRifiuto").checked = false;   // etichette salvate prima della modalità rifiuto
   Object.entries(r.check || {}).forEach(([id, v]) => { if($(id)) $(id).checked = v; });
   if(r.qr !== undefined && !(r.check && "ckQR" in r.check)) $("ckQR").checked = !!r.qr;   // formato vecchio
   stato.pictoSel = new Set(r.picto); stato.hSel = new Set(r.h); stato.pSel = new Set(r.p);
+  stato.hpSel = new Set(r.hp || []);
   stato.cid = r.cid || null;
   stato.componenti = r.componenti || [];
   if(r.contId && CONTENITORI.some(c => c.id === r.contId)) stato.contId = r.contId;
@@ -2702,6 +2900,7 @@ function applicaIstantanea(r){
   aggiornaComponenti(); aggiornaPicto(); costruisciListaFrasi("H"); costruisciListaFrasi("P"); suggerisciP();
   costruisciContenitori(); mostraFormati(); aggiornaCampiMisura(); aggiornaNoteContenitore();
   $("boxQR").hidden = !$("ckQR").checked;
+  aggiornaHP(); $("boxRifiuto").hidden = !$("ckRifiuto").checked; $("boxCERmanuale").hidden = $("selCER").value !== "altro";
 }
 function caricaRecente(i){
   const r = leggiRecenti()[i]; if(!r) return;
@@ -2712,7 +2911,7 @@ function caricaRecente(i){
   pianificaRender();
   vaiStep(4);
 }
-const CAMPI_PREF = ["inLab", "inOperatore", "inEnte", "inFoglio", "fgDx", "fgDy", "fgMarg", "fgCol", "fgRow", "fgW", "fgH", "fgTop", "fgLeft", "fgGx", "fgGy"];
+const CAMPI_PREF = ["inIstituto", "inLab", "inOperatore", "inEnte", "inFoglio", "fgDx", "fgDy", "fgMarg", "fgCol", "fgRow", "fgW", "fgH", "fgTop", "fgLeft", "fgGx", "fgGy"];
 function salvaPreferenze(){
   try{
     if(!$("ckRicorda").checked){ localStorage.removeItem("ghs-preferenze"); return; }
@@ -2749,6 +2948,7 @@ function vaiStep(n){
    AVVIO
    ============================================================ */
 function avvia(){
+  avviaRifiuti();
   $("inFoglio").innerHTML = FOGLI.map(f => '<option value="' + f.id + '">' + esc(f.nome) + "</option>").join("");
   $("inData").value = new Date().toISOString().slice(0, 10);
   caricaPreferenze();

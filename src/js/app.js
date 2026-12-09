@@ -7,7 +7,7 @@ const val = id => ($(id) ? $(id).value.trim() : "");
 function esc(s){ return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
 const stato = {
-  pictoSel: new Set(), hSel: new Set(), pSel: new Set(),
+  pictoSel: new Set(), hSel: new Set(), pSel: new Set(), hpSel: new Set(),
   cid: null,          // CID PubChem dell'ultima sostanza importata
   componenti: [],     // miscela: {nome, cas, perc, avv, picto[], h[]}
   contId: "fl1000",
@@ -540,7 +540,45 @@ function testoQR(){
   return [val("inNome"), cas && "CAS " + cas, val("inLotto") && "Lotto " + val("inLotto"), dataIt("inData"), val("inLab")].filter(Boolean).join(" | ");
 }
 
+const normCER = s => { const d = String(s).replace(/\D/g, "").slice(0, 6); return d.replace(/(\d\d)(?=\d)/g, "$1 ") + (d.length === 6 && /\*/.test(s) ? "*" : ""); };
+function datiRifiuto(){
+  const cer = $("selCER").value === "altro" ? normCER(val("inCER")) : $("selCER").value;
+  const cap = val("inCapacita"), un = $("inUnita").value;
+  return { cer, desc: val("inDescr") || [val("inNome"), val("inConc")].filter(Boolean).join(" "), istituto: val("inIstituto"), lab: val("inLab"), resp: val("inOperatore"),
+    stato: $("selStato").value, hp: [...stato.hpSel].sort((a, b) => parseInt(a.slice(2), 10) - parseInt(b.slice(2), 10)), mostraHP: $("ckHP").checked, peso: val("inPeso"),
+    volume: cap && parseFloat(cap) > 0 ? cap.replace(".", ",") + " " + (un === "l" ? "L" : un) : "", data: dataIt("inChiusura"),
+    adr: $("selAdr").value === "si", un: val("inUN"), classe: val("inClasse"), imb: val("inImb") };
+}
 function datiEtichetta(){
+  const dd = datiBase();
+  if($("ckRifiuto").checked) dd.rifiuto = datiRifiuto();
+  return dd;
+}
+function costruisciRifiuti(){
+  $("selCER").insertAdjacentHTML("beforeend", CER_CNR.map(x => '<option value="' + x.c + '">' + x.c + " — " + esc(x.d) + "</option>").join(""));
+  $("selCER").append($("selCER").querySelector("option[value=altro]"));
+  aggiornaHP();
+}
+function aggiornaHP(){
+  $("hpLista").innerHTML = Object.keys(HP_NOMI).map(c => '<label class="check"><input type="checkbox" data-hp="' + c + '"' + (stato.hpSel.has(c) ? " checked" : "") + "> <b>" + c + "</b> " + HP_NOMI[c] + "</label>").join("");
+}
+function avviaRifiuti(){
+  costruisciRifiuti();
+  $("ckRifiuto").addEventListener("change", () => { $("boxRifiuto").hidden = !$("ckRifiuto").checked; });
+  $("selCER").addEventListener("change", () => { $("boxCERmanuale").hidden = $("selCER").value !== "altro"; });
+  $("hpLista").addEventListener("change", e => { const c = e.target.dataset.hp; if(c){ if(e.target.checked) stato.hpSel.add(c); else stato.hpSel.delete(c); } });
+  $("btnSuggerisciHP").addEventListener("click", () => { stato.hpSel = new Set(hpDaH([...stato.hSel])); aggiornaHP(); pianificaRender(); });
+  $("btnProponiCER").addEventListener("click", () => {
+    const sost = stato.componenti.length ? stato.componenti : [{ nome: val("inNome"), cas: val("inCas") }];
+    if(!sost[0].nome){ $("notaCER").textContent = "Scrivi prima il nome della sostanza (passo 1)."; return; }
+    const p = proponiCER(sost);
+    $("selCER").value = p.cer; $("boxCERmanuale").hidden = true;
+    if(!$("selStato").value) $("selStato").value = "Liquido";
+    $("notaCER").textContent = p.cer + " — " + p.perche;
+    pianificaRender();
+  });
+}
+function datiBase(){
   const testiH = $("ckTestiH").checked, testiP = $("ckTestiP").checked;
   const meta = [];
   const cap = val("inCapacita"), un = $("inUnita").value;
@@ -641,6 +679,12 @@ function controlliCompletezza(){
   const a = [];
   const add = (t, tipo) => a.push({ tipo: tipo || "avviso", testo: t });
   if(!val("inNome")) add("✏️ Manca il <b>nome della sostanza</b> (obbligatorio).");
+  if($("ckRifiuto").checked){
+    const rf = datiRifiuto();
+    if(!rf.cer) add("♻️ Manca il <b>codice CER</b> del rifiuto (step 1).");
+    else if(/\*$/.test(rf.cer) && !rf.hp.length) add("Rifiuto pericoloso (" + rf.cer + ") senza <b>caratteristiche HP</b>: selezionale o usa «Suggerisci HP» (step 1).", "info");
+    else if(rf.cer && !/^\d\d \d\d \d\d\*?$/.test(rf.cer)) add("Il codice CER deve avere 6 cifre (es. 16 05 06*).");
+  }
   if(stato.pictoSel.size && !$("inAvvertenza").value) add("Hai scelto pittogrammi ma nessuna <b>avvertenza</b> (Pericolo/Attenzione).");
   if(stato.pictoSel.size && !stato.hSel.size) add("Hai scelto pittogrammi ma nessuna <b>frase H</b>.");
   if(stato.hSel.size && !stato.pSel.size && contenutoScelto() === "auto") add("Nessuna <b>frase P</b>: per un'etichetta CLP completa servono i consigli di prudenza.", "info");
@@ -784,7 +828,8 @@ function aggiornaCoda(){
   pianificaRender();
 }
 function nuovaEtichetta(mantieniContenitore){
-  ["inNome", "inCas", "inConc", "inLotto", "inApertura", "inScadenza", "inQrTesto", "inPercComp", "cercaGlobale", "inNomeMiscela"].forEach(id => $(id).value = "");
+  ["inNome", "inCas", "inConc", "inLotto", "inApertura", "inScadenza", "inQrTesto", "inPercComp", "cercaGlobale", "inNomeMiscela", "inCER", "inDescr", "inPeso", "inChiusura", "inUN", "inClasse", "inImb"].forEach(id => $(id).value = "");
+  $("selCER").value = ""; $("selStato").value = ""; $("selAdr").value = "no"; $("notaCER").textContent = ""; $("boxCERmanuale").hidden = true; stato.hpSel = new Set(); aggiornaHP();
   $("inAvvertenza").value = "";
   $("inCopie").value = 1;
   stato.pictoSel = new Set(); stato.hSel = new Set(); stato.pSel = new Set();
@@ -811,10 +856,11 @@ async function conAttesa(btn, fn){
    ETICHETTE RECENTI E PREFERENZE (localStorage)
    ============================================================ */
 const CAMPI_STATO = ["inNome","inCas","inConc","inData","inOperatore","inLotto","inLab","inEnte","inApertura","inScadenza","inAvvertenza",
-  "inCapacita","inUnita","inUso","inLayout","inW","inH","inDiam","inFlag","inPitto","inFont","inCopie","inQrModo","inQrTesto"];
-const CHECK_STATO = ["ckPittoAuto","ckTestiH","ckTestiP","ckMeta","ckQuantita","ckQR","ckBordo"];
+  "inCapacita","inUnita","inUso","inLayout","inW","inH","inDiam","inFlag","inPitto","inFont","inCopie","inQrModo","inQrTesto",
+  "selCER", "inCER", "inDescr", "selStato", "inIstituto", "inPeso", "inChiusura", "selAdr", "inUN", "inClasse", "inImb"];
+const CHECK_STATO = ["ckPittoAuto","ckTestiH","ckTestiP","ckMeta","ckQuantita","ckQR","ckBordo", "ckRifiuto", "ckHP"];
 function istantanea(){
-  const v = { t: Date.now(), campi: {}, check: {}, picto: [...stato.pictoSel], h: [...stato.hSel], p: [...stato.pSel], cid: stato.cid, componenti: stato.componenti, contId: stato.contId, contenuto: contenutoScelto() };
+  const v = { t: Date.now(), campi: {}, check: {}, picto: [...stato.pictoSel], h: [...stato.hSel], p: [...stato.pSel], hp: [...stato.hpSel], cid: stato.cid, componenti: stato.componenti, contId: stato.contId, contenuto: contenutoScelto() };
   CAMPI_STATO.forEach(id => v.campi[id] = $(id).value);
   CHECK_STATO.forEach(id => v.check[id] = $(id).checked);
   return v;
@@ -846,9 +892,11 @@ function eliminaRecente(i){
 }
 function applicaIstantanea(r){
   CAMPI_STATO.forEach(id => { if(r.campi[id] !== undefined && $(id)) $(id).value = r.campi[id]; });
+  if(!(r.check && "ckRifiuto" in r.check)) $("ckRifiuto").checked = false;   // etichette salvate prima della modalità rifiuto
   Object.entries(r.check || {}).forEach(([id, v]) => { if($(id)) $(id).checked = v; });
   if(r.qr !== undefined && !(r.check && "ckQR" in r.check)) $("ckQR").checked = !!r.qr;   // formato vecchio
   stato.pictoSel = new Set(r.picto); stato.hSel = new Set(r.h); stato.pSel = new Set(r.p);
+  stato.hpSel = new Set(r.hp || []);
   stato.cid = r.cid || null;
   stato.componenti = r.componenti || [];
   if(r.contId && CONTENITORI.some(c => c.id === r.contId)) stato.contId = r.contId;
@@ -857,6 +905,7 @@ function applicaIstantanea(r){
   aggiornaComponenti(); aggiornaPicto(); costruisciListaFrasi("H"); costruisciListaFrasi("P"); suggerisciP();
   costruisciContenitori(); mostraFormati(); aggiornaCampiMisura(); aggiornaNoteContenitore();
   $("boxQR").hidden = !$("ckQR").checked;
+  aggiornaHP(); $("boxRifiuto").hidden = !$("ckRifiuto").checked; $("boxCERmanuale").hidden = $("selCER").value !== "altro";
 }
 function caricaRecente(i){
   const r = leggiRecenti()[i]; if(!r) return;
@@ -867,7 +916,7 @@ function caricaRecente(i){
   pianificaRender();
   vaiStep(4);
 }
-const CAMPI_PREF = ["inLab", "inOperatore", "inEnte", "inFoglio", "fgDx", "fgDy", "fgMarg", "fgCol", "fgRow", "fgW", "fgH", "fgTop", "fgLeft", "fgGx", "fgGy"];
+const CAMPI_PREF = ["inIstituto", "inLab", "inOperatore", "inEnte", "inFoglio", "fgDx", "fgDy", "fgMarg", "fgCol", "fgRow", "fgW", "fgH", "fgTop", "fgLeft", "fgGx", "fgGy"];
 function salvaPreferenze(){
   try{
     if(!$("ckRicorda").checked){ localStorage.removeItem("ghs-preferenze"); return; }
@@ -904,6 +953,7 @@ function vaiStep(n){
    AVVIO
    ============================================================ */
 function avvia(){
+  avviaRifiuti();
   $("inFoglio").innerHTML = FOGLI.map(f => '<option value="' + f.id + '">' + esc(f.nome) + "</option>").join("");
   $("inData").value = new Date().toISOString().slice(0, 10);
   caricaPreferenze();

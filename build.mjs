@@ -1,7 +1,7 @@
 // Unisce i sorgenti di src/ in un unico index.html autonomo (pubblicato da GitHub Pages).
 // Uso: node build.mjs        (--check: verifica che index.html sia aggiornato, per la CI)
 import { readFileSync, writeFileSync } from "node:fs";
-const ORDINE = ["dati-pittogrammi", "dati-frasi", "contenitori", "qr", "layout", "regole", "fogli", "esporta", "app"];
+const ORDINE = ["dati-pittogrammi", "dati-frasi", "contenitori", "qr", "layout", "regole", "rifiuti", "fogli", "esporta", "app"];
 const leggi = p => readFileSync(new URL(p, import.meta.url), "utf8");
 const js = ORDINE.map(n => `/* ===== src/js/${n}.js ===== */\n` + leggi(`src/js/${n}.js`).replace(/^"use strict";\n/, "")).join("\n");
 const css = leggi("src/style.css");

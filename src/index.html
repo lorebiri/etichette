@@ -81,6 +81,33 @@
           <div><label class="fld" for="inConc">Concentrazione / purezza</label><input type="text" id="inConc" placeholder="es. ≥ 99,5 % — oppure 37 % in acqua"></div>
         </div>
 
+        <label class="check"><input type="checkbox" id="ckRifiuto"> ♻️ È l'etichetta di un <b>rifiuto</b> (codice CER, secondo le linee guida CNR)</label>
+        <div class="riquadro" id="boxRifiuto" hidden>
+          <p class="nota">Schema dell'allegato 3 delle linee guida CNR per la gestione dei rifiuti. La classificazione è responsabilità del produttore: il codice proposto va sempre verificato.</p>
+          <div class="griglia3">
+            <div><label class="fld" for="selCER">Codice CER</label><select id="selCER"><option value="">— scegli —</option><option value="altro">Altro (inserisco a mano)</option></select></div>
+            <div id="boxCERmanuale" hidden><label class="fld" for="inCER">Codice a 6 cifre (con * se pericoloso)</label><input type="text" id="inCER" placeholder="es. 16 05 06*"></div>
+            <div><label class="fld">&nbsp;</label><button type="button" class="btn" id="btnProponiCER">💡 Proponi il codice dalla sostanza</button></div>
+          </div>
+          <p class="nota" id="notaCER" aria-live="polite"></p>
+          <div class="griglia3">
+            <div><label class="fld" for="inDescr">Descrizione del rifiuto</label><input type="text" id="inDescr" placeholder="se vuota usa il nome della sostanza"></div>
+            <div><label class="fld" for="selStato">Stato fisico</label><select id="selStato"><option value="">—</option><option>Liquido</option><option>Solido</option><option>Liquido e solido</option></select></div>
+            <div><label class="fld" for="inIstituto">Istituto</label><input type="text" id="inIstituto" placeholder="es. CNR-ICCOM, Pisa"></div>
+            <div><label class="fld" for="inPeso">Peso / quantità (kg/L)</label><input type="text" id="inPeso" placeholder="anche stimato; vuoto = da compilare a mano"></div>
+            <div><label class="fld" for="inChiusura">Data di chiusura</label><input type="date" id="inChiusura"></div>
+            <div><label class="fld" for="selAdr">Soggetto ad ADR</label><select id="selAdr"><option value="no">No</option><option value="si">Sì</option></select></div>
+            <div><label class="fld" for="inUN">Codice UN</label><input type="text" id="inUN" placeholder="es. 1993"></div>
+            <div><label class="fld" for="inClasse">Classe ADR</label><input type="text" id="inClasse" placeholder="es. 3"></div>
+            <div><label class="fld" for="inImb">Gruppo di imballaggio</label><input type="text" id="inImb" placeholder="es. II"></div>
+          </div>
+          <b class="fld">Caratteristiche di pericolo (HP)</b>
+          <div id="hpLista" class="chips"></div>
+          <button type="button" class="btn" id="btnSuggerisciHP">Suggerisci HP dalle frasi H</button>
+          <label class="check"><input type="checkbox" id="ckHP" checked> Stampa le frasi HP sull'etichetta</label>
+          <p class="nota">Il suggerimento parte dalle frasi H del passo 2 e non applica le soglie di concentrazione (Reg. UE 2017/997): controllalo.</p>
+        </div>
+
         <details class="riquadro" id="boxLab" open>
           <summary>🏛️ Dati di laboratorio (facoltativi, stampati in fondo all'etichetta)</summary>
           <div class="griglia3">
